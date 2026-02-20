@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Virtual Planner — Gestión de Gasoductos GENCO</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231E3A5F'/><circle cx='16' cy='16' r='6' fill='%2300C57B'/></svg>">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root {
+  /* ── LIGHT INDUSTRIAL PALETTE ── */
+  --bg:       #F0F3F7;
+  --bg-white: #FFFFFF;
+  --bg-card:  #FFFFFF;
+  --bg-hover: #F7F9FC;
+  --bg-dark:  #1B2B44;
+  --bg-navy:  #0F1D32;
+
+  --bdr:      #D8DFE9;
+  --bdr-dark: #C1CAD6;
+
+  --t1:       #0F1D32;
+  --t2:       #3D5068;
+  --t3:       #6B7F96;
+  --t4:       #9BAFC4;
+
+  /* Colores de gasoductos (alto contraste) */
+  --gdn:     #00875A;    /* Verde fuerte */
+  --gdn-bg:  #E3F5ED;
+  --den:     #1565C0;    /* Azul fuerte */
+  --den-bg:  #E3F0FA;
+  --gdt:     #E65100;    /* Naranja fuerte */
+  --gdt-bg:  #FFF0E5;
+
+  /* Status */
+  --ok:       #00875A;
+  --ok-bg:    #E3F5ED;
+  --warn:     #D4A017;
+  --warn-bg:  #FFF8E1;
+  --crit:     #D32F2F;
+  --crit-bg:  #FFEAEF;
+  --pending:  #6B7F96;
+  --pending-bg:#F0F3F7;
+
+  /* Actividades */
+  --patrol:   #6A3EC2;
+  --clearing: #00875A;
+  --inspect:  #D4A017;
+
+  --fm: 'IBM Plex Mono', monospace;
+  --fs: 'Plus Jakarta Sans', sans-serif;
+  --shadow: 0 1px 3px rgba(15,29,50,.08), 0 1px 2px rgba(15,29,50,.04);
+  --shadow-lg: 0 4px 12px rgba(15,29,50,.1), 0 2px 4px rgba(15,29,50,.06);
+}
+
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:var(--fs);font-size:14px;-webkit-font-smoothing:antialiased}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--bdr-dark);border-radius:10px}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* ═══ LAYOUT ═══ */
+.app{width:100vw;height:100vh;display:flex;flex-direction:column}
+
+/* ═══ HEADER ═══ */
+.hdr{height:56px;min-height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:var(--bg-navy);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.hdr__left{display:flex;align-items:center;gap:16px}
+.hdr__logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#1565C0,#00875A);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;color:#fff;font-family:var(--fm)}
+.hdr__titles{display:flex;flex-direction:column}
+.hdr__name{font-size:15px;font-weight:800;letter-spacing:.03em}
+.hdr__sub{font-size:10px;color:rgba(255,255,255,.55);font-weight:500}
+.hdr__right{display:flex;align-items:center;gap:20px}
+.hdr__clock{font-family:var(--fm);font-size:12px;color:rgba(255,255,255,.6)}
+.hdr__status{display:flex;align-items:center;gap:7px;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;font-family:var(--fm)}
+.hdr__status.live{background:rgba(0,135,90,.2);color:#5FE0A8}
+.hdr__status.demo{background:rgba(212,160,23,.2);color:#F5D76E}
+.hdr__dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s infinite}
+
+/* ═══ MAIN ═══ */
+.main{flex:1;display:flex;overflow:hidden;gap:0}
+
+/* ═══ SIDEBAR ═══ */
+.sb{width:330px;min-width:330px;display:flex;flex-direction:column;background:var(--bg-white);border-right:1px solid var(--bdr);overflow:hidden}
+
+/* KPI Cards */
+.kpis{padding:16px;border-bottom:1px solid var(--bdr);background:var(--bg)}
+.kpis__title{font-size:11px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.kpis__title::before{content:'📊'}
+.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:var(--bg-white);border:1px solid var(--bdr);border-radius:10px;padding:12px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.kpi::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;border-radius:0 4px 4px 0}
+.kpi--blue::before{background:var(--den)}
+.kpi--green::before{background:var(--gdn)}
+.kpi--orange::before{background:var(--gdt)}
+.kpi--purple::before{background:var(--patrol)}
+.kpi__label{font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.kpi__val{font-size:22px;font-weight:800;font-family:var(--fm);color:var(--t1);line-height:1.1}
+.kpi__unit{font-size:11px;font-weight:500;color:var(--t4);margin-left:2px}
+.kpi__sub{font-size:10px;color:var(--t3);margin-top:3px}
+
+/* Tabs */
+.tabs{display:flex;border-bottom:1px solid var(--bdr);background:var(--bg)}
+.tab{flex:1;padding:12px 0;border:none;background:transparent;color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-family:var(--fs);cursor:pointer;border-bottom:3px solid transparent;transition:all .2s}
+.tab:hover{color:var(--t2);background:var(--bg-hover)}
+.tab.on{color:var(--den);border-bottom-color:var(--den);background:var(--bg-white)}
+
+/* Sidebar content */
+.sb__c{flex:1;overflow:auto;padding:12px}
+
+/* Pipeline card */
+.pipe{padding:14px;margin-bottom:10px;border-radius:12px;background:var(--bg-white);border:2px solid var(--bdr);cursor:pointer;transition:all .2s;box-shadow:var(--shadow)}
+.pipe:hover{border-color:var(--bdr-dark);box-shadow:var(--shadow-lg);transform:translateY(-1px)}
+.pipe.on{border-width:2px}
+.pipe__top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pipe__id-row{display:flex;align-items:center;gap:10px}
+.pipe__dot{width:14px;height:14px;border-radius:5px;display:inline-block;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
+.pipe__id{font-size:16px;font-weight:800;font-family:var(--fm)}
+.pipe__badge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:8px;font-family:var(--fm)}
+.pipe__name{font-size:11px;color:var(--t3);margin-bottom:6px;font-weight:500}
+.pipe__route{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2);font-weight:600;margin-bottom:10px}
+.pipe__arrow{color:var(--t4);font-size:10px}
+
+/* Progress bar */
+.pbar{margin:8px 0}
+.pbar__head{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.pbar__label{font-size:10px;font-weight:600;color:var(--t3)}
+.pbar__pct{font-size:12px;font-weight:700;font-family:var(--fm)}
+.pbar__track{width:100%;height:8px;background:var(--bg);border-radius:10px;overflow:hidden;border:1px solid var(--bdr)}
+.pbar__fill{height:100%;border-radius:10px;transition:width .8s cubic-bezier(.16,1,.3,1)}
+
+.pipe__stats{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--t3)}
+.pipe__stat b{color:var(--t1)}
+
+/* Segments */
+.segs{margin-top:12px;padding-top:10px;border-top:2px solid var(--bg);animation:fadeUp .3s}
+.segs__title{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;display:flex;align-items:center;gap:4px}
+.segs__title::before{content:'📐'}
+.seg{display:flex;align-items:center;gap:8px;padding:5px 0}
+.seg__dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;border:2px solid #fff;box-shadow:var(--shadow)}
+.seg__km{font-size:11px;color:var(--t2);font-family:var(--fm);flex:1;font-weight:500}
+.seg__pct{font-size:11px;font-weight:700;font-family:var(--fm)}
+
+/* Valves */
+.vgroup{margin-bottom:18px}
+.vgroup__hdr{font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid var(--bg)}
+.vgroup__count{font-size:10px;font-weight:500;color:var(--t3);margin-left:auto}
+.valve{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:12px;transition:background .15s}
+.valve:nth-child(odd){background:var(--bg)}
+.valve:hover{background:var(--bg-hover)}
+.valve__code{font-family:var(--fm);font-weight:600;color:var(--t1);flex:1}
+.valve__st{font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;font-family:var(--fm)}
+.valve__st--ok{background:var(--ok-bg);color:var(--ok)}
+.valve__st--warning{background:var(--warn-bg);color:var(--warn)}
+.valve__st--pending{background:var(--pending-bg);color:var(--pending)}
+
+/* ═══ CENTER ═══ */
+.center{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* ═══ MAP ═══ */
+.map-area{flex:1;position:relative;background:#E8EDF3;border-bottom:1px solid var(--bdr);overflow:hidden}
+.map-c{width:100%;height:100%;position:relative;cursor:grab}
+
+/* Map overlays */
+.mover{position:absolute;z-index:5}
+.map-title{top:12px;left:16px;background:var(--bg-navy);color:#fff;padding:8px 16px;border-radius:10px;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow-lg)}
+.map-title__dot{width:8px;height:8px;border-radius:50%;background:#5FE0A8;animation:pulse 2s infinite}
+.map-title__text{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+
+.map-ctrls{bottom:12px;right:12px;display:flex;flex-direction:column;gap:4px}
+.mc-btn{width:34px;height:34px;background:var(--bg-white);border:1px solid var(--bdr);border-radius:10px;color:var(--t2);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);transition:all .2s;font-weight:700}
+.mc-btn:hover{background:var(--bg-navy);color:#fff;border-color:var(--bg-navy)}
+
+.legend{top:12px;right:12px;background:var(--bg-white);border:1px solid var(--bdr);border-radius:12px;padding:14px 18px;box-shadow:var(--shadow-lg);min-width:175px}
+.legend__t{font-size:10px;font-weight:700;color:var(--t3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:4px}
+.legend__t::before{content:'🗺️'}
+.li{display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer;transition:opacity .2s;border-radius:6px}
+.li:hover{background:var(--bg)}
+.li.dim{opacity:.25}
+.li__ln{width:20px;height:4px;border-radius:4px;display:inline-block}
+.li__info{display:flex;flex-direction:column}
+.li__nm{font-size:11px;font-weight:700;color:var(--t1)}
+.li__km{font-size:10px;color:var(--t3);font-family:var(--fm)}
+.legend__f{margin-top:10px;padding-top:8px;border-top:2px solid var(--bg);font-size:10px;color:var(--t3);display:flex;gap:14px}
+.legend__f span{display:flex;align-items:center;gap:4px}
+
+.map-badges{bottom:12px;left:12px;display:flex;gap:6px}
+.badge{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:var(--bg-white);border:1px solid var(--bdr);box-shadow:var(--shadow)}
+.badge__dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.badge__txt{font-size:10px;font-weight:600;color:var(--t2)}
+
+/* ═══ BOTTOM PANEL ═══ */
+.bp{height:280px;min-height:280px;display:flex;flex-direction:column;background:var(--bg-white);border-top:1px solid var(--bdr)}
+.bp__hdr{display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:46px;min-height:46px;border-bottom:1px solid var(--bdr);background:var(--bg)}
+.bp__tabs{display:flex;gap:4px}
+.btab{padding:6px 16px;border:1px solid var(--bdr);border-radius:8px;background:var(--bg-white);color:var(--t3);font-size:11px;font-weight:700;cursor:pointer;transition:all .2s}
+.btab:hover{border-color:var(--bdr-dark);color:var(--t2)}
+.btab.on{background:var(--bg-navy);color:#fff;border-color:var(--bg-navy)}
+
+/* Timeline */
+.tl{display:flex;align-items:center;gap:14px}
+.tl__label{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;gap:4px}
+.tl__label::before{content:'📅'}
+.tl__slider{-webkit-appearance:none;width:200px;height:6px;background:var(--bdr);border-radius:10px;outline:none}
+.tl__slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--den);cursor:pointer;border:3px solid #fff;box-shadow:var(--shadow-lg)}
+.tl__day{font-size:13px;font-weight:800;color:var(--den);font-family:var(--fm);min-width:60px}
+
+.bp__body{flex:1;overflow:hidden}
+
+/* ═══ GANTT ═══ */
+.gantt-w{height:100%;overflow:auto}
+.g-hdr{display:grid;grid-template-columns:220px 1fr;border-bottom:2px solid var(--bdr);position:sticky;top:0;background:var(--bg);z-index:2}
+.g-hdr .g-lc{font-size:10px;font-weight:700;color:var(--t3);letter-spacing:.08em;text-transform:uppercase;padding:10px 16px}
+.g-hdr .g-bc{position:relative;height:36px}
+.g-month{position:absolute;top:10px;font-size:10px;color:var(--t4);font-family:var(--fm);font-weight:600}
+.g-today{position:absolute;top:0;width:2px;height:100%;background:var(--crit);border-radius:1px}
+
+.g-row{display:grid;grid-template-columns:220px 1fr;border-bottom:1px solid var(--bg);min-height:50px;align-items:center;transition:background .15s}
+.g-row:hover{background:var(--bg-hover)}
+.g-row:nth-child(even){background:var(--bg)}
+.g-lc{padding:8px 16px}
+.g-bc{position:relative;height:100%;padding:10px 16px 10px 0}
+.g-act-name{display:flex;align-items:center;gap:8px}
+.g-act-icon{width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff}
+.g-act-icon--patrol{background:var(--patrol)}
+.g-act-icon--clearing{background:var(--clearing)}
+.g-act-icon--inspection{background:var(--inspect)}
+.g-act-text{font-size:12px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:155px}
+.g-act-sub{font-size:10px;color:var(--t3);margin-top:2px;margin-left:32px}
+
+.g-gridline{position:absolute;top:0;width:1px;height:100%;background:var(--bdr)}
+.g-today-m{position:absolute;top:0;width:1px;height:100%;background:rgba(211,47,47,.2)}
+.g-bar{position:absolute;top:50%;transform:translateY(-50%);height:26px;border-radius:8px;overflow:hidden;border:1px solid}
+.g-bar__bg{position:absolute;inset:0;opacity:.1}
+.g-bar__fill{height:100%;border-radius:7px;transition:width .8s cubic-bezier(.16,1,.3,1)}
+.g-bar__label{position:absolute;top:50%;left:10px;transform:translateY(-50%);font-size:10px;font-weight:700;font-family:var(--fm)}
+
+/* ═══ KANBAN ═══ */
+#kanban{display:none;grid-template-columns:1fr 1fr 1fr;gap:14px;padding:14px;height:100%;overflow:auto}
+.k-col{background:var(--bg);border:1px solid var(--bdr);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+.k-col__hdr{padding:12px 14px;border-bottom:3px solid;display:flex;align-items:center;gap:8px;background:var(--bg-white)}
+.k-col__icon{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff;font-weight:700}
+.k-col__title{font-size:12px;font-weight:700;color:var(--t1);text-transform:uppercase;letter-spacing:.04em}
+.k-col__count{margin-left:auto;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--bg);color:var(--t3);font-family:var(--fm)}
+.k-col__body{flex:1;overflow:auto;padding:10px}
+.k-card{padding:14px;margin-bottom:8px;background:var(--bg-white);border:1px solid var(--bdr);border-radius:10px;border-left:4px solid;box-shadow:var(--shadow);transition:all .2s}
+.k-card:hover{box-shadow:var(--shadow-lg);transform:translateY(-1px)}
+.k-card__name{font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px}
+.k-card__meta{font-size:10px;color:var(--t3);margin-bottom:10px;display:flex;gap:8px}
+.k-card__meta span{display:flex;align-items:center;gap:3px}
+
+/* Loading */
+.loader{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9999;transition:opacity .5s}
+.loader.off{opacity:0;pointer-events:none}
+.loader__spin{width:40px;height:40px;border:4px solid var(--bdr);border-top-color:var(--den);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader__text{margin-top:14px;font-size:12px;font-weight:600;color:var(--t3)}
+
+@media(max-width:900px){.sb{display:none}.legend{display:none!important}}
+</style>
+</head>
+<body>
+
+<div class="loader" id="loader"><div style="text-align:center"><div class="loader__spin"></div><div class="loader__text">Cargando datos del sistema...</div></div></div>
+
+<div class="app">
+  <!-- HEADER -->
+  <header class="hdr">
+    <div class="hdr__left">
+      <div class="hdr__logo">VP</div>
+      <div class="hdr__titles">
+        <div class="hdr__name">Virtual Planner GENCO</div>
+        <div class="hdr__sub">Sistema de gestión de gasoductos — SASISOPA</div>
+      </div>
+    </div>
+    <div class="hdr__right">
+      <div class="hdr__clock"><span id="hdate"></span> &nbsp;·&nbsp; <span id="htime"></span></div>
+      <div class="hdr__status demo" id="connBadge"><span class="hdr__dot" id="connDot" style="background:#F5D76E"></span><span id="connTxt">DEMO</span></div>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- SIDEBAR -->
+    <aside class="sb">
+      <div class="kpis">
+        <div class="kpis__title">Resumen del Sistema</div>
+        <div class="kpi-grid" id="kpis"></div>
+      </div>
+      <div class="tabs">
+        <button class="tab on" id="tabA">🛢️ Gasoductos</button>
+        <button class="tab" id="tabV">🔧 Válvulas</button>
+      </div>
+      <div class="sb__c" id="sbC"></div>
+    </aside>
+
+    <!-- CENTER -->
+    <div class="center">
+      <!-- MAP -->
+      <div class="map-area">
+        <div class="map-c" id="mapC"></div>
+        <div class="mover map-title"><span class="map-title__dot"></span><span class="map-title__text">Mapa — Noreste de México</span></div>
+        <div class="mover map-ctrls">
+          <button class="mc-btn" id="zin" title="Acercar">+</button>
+          <button class="mc-btn" id="zout" title="Alejar">−</button>
+          <button class="mc-btn" id="zrst" title="Vista completa">⌂</button>
+        </div>
+        <div class="mover legend" id="legendBox">
+          <div class="legend__t">Gasoductos</div>
+          <div id="legList"></div>
+          <div class="legend__f"><span>◆ Válvula</span><span>● Terminal</span></div>
+        </div>
+        <div class="mover map-badges">
+          <div class="badge"><span class="badge__dot" style="background:var(--ok)"></span><span class="badge__txt">Completo</span></div>
+          <div class="badge"><span class="badge__dot" style="background:var(--warn)"></span><span class="badge__txt">En Progreso</span></div>
+          <div class="badge"><span class="badge__dot" style="background:var(--crit)"></span><span class="badge__txt">Planeado</span></div>
+        </div>
+      </div>
+
+      <!-- BOTTOM -->
+      <div class="bp">
+        <div class="bp__hdr">
+          <div class="bp__tabs">
+            <button class="btab on" id="bG">📊 Línea de Tiempo</button>
+            <button class="btab" id="bK">📋 Tablero de Actividades</button>
+          </div>
+          <div class="tl">
+            <span class="tl__label">Día del Programa</span>
+            <input type="range" class="tl__slider" id="tlS" min="0" max="365" value="120">
+            <span class="tl__day" id="tlD">Día 120</span>
+          </div>
+        </div>
+        <div class="bp__body">
+          <div class="gantt-w" id="gantt"></div>
+          <div id="kanban"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══ CONFIG ═══
+const API='https://script.google.com/macros/s/AKfycbxaGnN7GwjAy93SqGVnhb79ibCXE7t2wkikUwALPmBTd5HabUeRtiJHn5KMCBIzT8HpQA/exec';
+
+// ═══ DEMO DATA ═══
+const DEMO={
+  summary:{totalKm:683.487,totalExecuted:0,progressPct:0,totalValves:19,totalActivities:12,pipelineCount:3,valvesOk:0,valvesWarning:0,valvesPending:19},
+  pipelines:[
+    {id:'GDN',name:'Gasoducto del Noreste',fullName:'GDN – Cd. Camargo → Los Ramones',km:116.78,start:'Cd. Camargo, Tamps.',end:'Los Ramones, N.L.',color:'#00875A',executed:0,pathJson:'[[27.05,-100.45],[27.02,-100.35],[26.95,-100.22],[26.85,-100.08],[26.72,-99.95],[26.60,-99.82],[26.52,-99.72],[26.42,-99.58],[26.35,-99.48]]'},
+    {id:'DEN',name:'Ductos y Energéticos del Norte',fullName:'DEN – Los Ramones Fase II Norte',km:452.464,start:'Estación ECI1',end:'Estación de Filtrado',color:'#1565C0',executed:0,pathJson:'[[26.35,-99.48],[26.20,-99.65],[25.95,-99.85],[25.72,-100.05],[25.55,-100.25],[25.40,-100.42],[25.30,-100.55],[25.68,-100.32],[25.85,-100.15],[26.08,-99.95],[26.25,-99.78],[26.42,-99.55],[26.55,-99.35]]'},
+    {id:'GDT',name:'Gasoducto del Tamaulipas',fullName:'GDT – El Caracol → Los Indios',km:114.243,start:'EC El Caracol',end:'EC Los Indios',color:'#E65100',executed:0,pathJson:'[[25.98,-97.85],[25.92,-97.95],[25.85,-98.08],[25.78,-98.22],[25.72,-98.35],[25.68,-98.48],[25.62,-98.62]]'},
+  ],
+  segments:[
+    {id:'S-GDN-01',pipelineId:'GDN',fromKm:0,toKm:38.93,status:'planned',progress:0},{id:'S-GDN-02',pipelineId:'GDN',fromKm:38.93,toKm:77.85,status:'planned',progress:0},{id:'S-GDN-03',pipelineId:'GDN',fromKm:77.85,toKm:116.78,status:'planned',progress:0},
+    {id:'S-DEN-01',pipelineId:'DEN',fromKm:0,toKm:62,status:'planned',progress:0},{id:'S-DEN-02',pipelineId:'DEN',fromKm:62,toKm:123,status:'planned',progress:0},{id:'S-DEN-03',pipelineId:'DEN',fromKm:123,toKm:184.5,status:'planned',progress:0},
+    {id:'S-DEN-04',pipelineId:'DEN',fromKm:184.5,toKm:273.5,status:'planned',progress:0},{id:'S-DEN-05',pipelineId:'DEN',fromKm:273.5,toKm:362.98,status:'planned',progress:0},{id:'S-DEN-06',pipelineId:'DEN',fromKm:362.98,toKm:452.464,status:'planned',progress:0},
+    {id:'S-GDT-01',pipelineId:'GDT',fromKm:0,toKm:38.08,status:'planned',progress:0},{id:'S-GDT-02',pipelineId:'GDT',fromKm:38.08,toKm:76.16,status:'planned',progress:0},{id:'S-GDT-03',pipelineId:'GDT',fromKm:76.16,toKm:114.243,status:'planned',progress:0},
+  ],
+  valves:[
+    {code:'MLV-01011',pipelineId:'GDN',status:'pending'},{code:'MLV-01012',pipelineId:'GDN',status:'pending'},{code:'MLV-01013',pipelineId:'GDN',status:'pending'},
+    {code:'MLV-2011',pipelineId:'DEN',status:'pending'},{code:'MLV-2012',pipelineId:'DEN',status:'pending'},{code:'MLV-2013',pipelineId:'DEN',status:'pending'},{code:'MLV-2014',pipelineId:'DEN',status:'pending'},{code:'MLV-2015',pipelineId:'DEN',status:'pending'},{code:'MLV-2016',pipelineId:'DEN',status:'pending'},{code:'MLV-2017',pipelineId:'DEN',status:'pending'},{code:'MLV-2018',pipelineId:'DEN',status:'pending'},{code:'MLV-2111',pipelineId:'DEN',status:'pending'},
+    {code:'MLV-2212',pipelineId:'DEN',status:'pending'},{code:'MLV-2213',pipelineId:'DEN',status:'pending'},{code:'MLV-2214',pipelineId:'DEN',status:'pending'},{code:'MLV-2215',pipelineId:'DEN',status:'pending'},
+    {code:'MLV-0101',pipelineId:'GDT',status:'pending'},{code:'MLV-0102',pipelineId:'GDT',status:'pending'},{code:'MLV-0103',pipelineId:'GDT',status:'pending'},
+  ],
+  activities:[
+    {id:'ACT-001',name:'Patrullaje franja GDN',pipelineId:'GDN',type:'patrol',startDay:0,duration:365,progress:0,desc:'Revisión periódica franja 30m – 116.78 km'},
+    {id:'ACT-002',name:'Patrullaje franja DEN',pipelineId:'DEN',type:'patrol',startDay:0,duration:365,progress:0,desc:'Patrullaje vehicular/aéreo – 452.464 km'},
+    {id:'ACT-003',name:'Patrullaje franja GDT',pipelineId:'GDT',type:'patrol',startDay:0,duration:365,progress:0,desc:'Revisión El Caracol → Los Indios'},
+    {id:'ACT-004',name:'Desbroce DDV — GDN',pipelineId:'GDN',type:'clearing',startDay:15,duration:90,progress:0,desc:'Limpieza vegetación sobre trazo'},
+    {id:'ACT-005',name:'Desbroce DDV — DEN T1',pipelineId:'DEN',type:'clearing',startDay:10,duration:120,progress:0,desc:'km 0+000 a 184+500'},
+    {id:'ACT-006',name:'Desbroce DDV — DEN T2',pipelineId:'DEN',type:'clearing',startDay:30,duration:150,progress:0,desc:'km 184+500 a 452+464'},
+    {id:'ACT-007',name:'Desbroce DDV — GDT',pipelineId:'GDT',type:'clearing',startDay:15,duration:80,progress:0,desc:'Derecho de vía El Caracol–Los Indios'},
+    {id:'ACT-008',name:'Inspección válvulas GDN',pipelineId:'GDN',type:'inspection',startDay:5,duration:60,progress:0,desc:'MLV-01011 a MLV-01013'},
+    {id:'ACT-009',name:'Inspección válvulas DEN T1',pipelineId:'DEN',type:'inspection',startDay:5,duration:120,progress:0,desc:'MLV-2011 a MLV-2111'},
+    {id:'ACT-010',name:'Inspección válvulas DEN T2',pipelineId:'DEN',type:'inspection',startDay:30,duration:90,progress:0,desc:'MLV-2212 a MLV-2215'},
+    {id:'ACT-011',name:'Inspección válvulas GDT',pipelineId:'GDT',type:'inspection',startDay:10,duration:75,progress:0,desc:'MLV-0101 a MLV-0103'},
+    {id:'ACT-012',name:'Simulacros de emergencia',pipelineId:'GDN',type:'inspection',startDay:60,duration:300,progress:0,desc:'2 simulacros/año por activo'},
+  ],
+};
+
+const TC={patrol:{l:'Patrullaje',i:'P',c:'#6A3EC2'},clearing:{l:'Desbroce',i:'D',c:'#00875A'},inspection:{l:'Inspección',i:'I',c:'#D4A017'}};
+const PCOL={'GDN':'#00875A','DEN':'#1565C0','GDT':'#E65100'};
+
+let D=null,S={sel:null,day:120,view:'gantt',tab:'assets'},isLive=false;
+const sc=p=>p>=100?'var(--ok)':p>=50?'var(--warn)':'var(--crit)';
+const scRaw=p=>p>=100?'#00875A':p>=50?'#D4A017':'#D32F2F';
+const fm=n=>Number(n).toFixed(1);
+const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+// ═══ API ═══
+async function fetchData(){
+  try{const r=await fetch(API+'?action=getDashboard');const j=await r.json();if(j.success&&j.data){isLive=true;return j.data}throw 0}
+  catch(e){isLive=false;return DEMO}
+}
+
+// ═══ CLOCK ═══
+setInterval(()=>{const n=new Date();const d=document.getElementById('hdate'),t=document.getElementById('htime');if(d)d.textContent=n.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'});if(t)t.textContent=n.toLocaleTimeString('es-MX')},1000);
+
+// ═══ MAP ═══
+const W=720,H=520;let zoom=1,pan={x:0,y:0},drag=false,lm={x:0,y:0},svg;
+function project(la,lo){return[((lo-(-101))/(-97.5-(-101)))*W,((27.3-la)/(27.3-25.2))*H]}
+function svgEl(t,a){const e=document.createElementNS('http://www.w3.org/2000/svg',t);if(a)Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v));return e}
+function initMap(){
+  const c=document.getElementById('mapC');
+  svg=svgEl('svg',{width:'100%',height:'100%',viewBox:`0 0 ${W} ${H}`});
+  svg.style.cssText='position:absolute;top:0;left:0;z-index:2';c.appendChild(svg);
+  const d=svgEl('defs');
+  d.innerHTML='<filter id="gl"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+  svg.appendChild(d);
+  c.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom+(e.deltaY>0?-.12:.12),.5,4);renderMap()},{passive:false});
+  c.addEventListener('mousedown',e=>{drag=true;lm={x:e.clientX,y:e.clientY};c.style.cursor='grabbing'});
+  c.addEventListener('mousemove',e=>{if(!drag)return;pan.x+=(e.clientX-lm.x)/zoom;pan.y+=(e.clientY-lm.y)/zoom;lm={x:e.clientX,y:e.clientY};renderMap()});
+  c.addEventListener('mouseup',()=>{drag=false;document.getElementById('mapC').style.cursor='grab'});
+  c.addEventListener('mouseleave',()=>{drag=false});
+  document.getElementById('zin').onclick=()=>{zoom=clamp(zoom+.35,.5,4);renderMap()};
+  document.getElementById('zout').onclick=()=>{zoom=clamp(zoom-.35,.5,4);renderMap()};
+  document.getElementById('zrst').onclick=()=>{zoom=1;pan={x:0,y:0};renderMap()};
+}
+
+function renderMap(){
+  if(!svg||!D)return;
+  const defs=svg.querySelector('defs');svg.innerHTML='';svg.appendChild(defs);
+  const g=svgEl('g',{transform:`translate(${pan.x*zoom},${pan.y*zoom}) scale(${zoom})`});svg.appendChild(g);
+  // Grid
+  [25.5,26,26.5,27].forEach(la=>{const[,y]=project(la,-101);g.appendChild(svgEl('line',{x1:0,y1:y,x2:W,y2:y,stroke:'#C1CAD6','stroke-width':.3}));const t=svgEl('text',{x:8,y:y-3,'font-size':7.5,fill:'#9BAFC4','font-family':"'IBM Plex Mono',monospace"});t.textContent=la+'°N';g.appendChild(t)});
+  [-100.5,-100,-99.5,-99,-98.5,-98].forEach(lo=>{const[x]=project(25.2,lo);g.appendChild(svgEl('line',{x1:x,y1:0,x2:x,y2:H,stroke:'#C1CAD6','stroke-width':.3}));const t=svgEl('text',{x:x+3,y:H-5,'font-size':7.5,fill:'#9BAFC4','font-family':"'IBM Plex Mono',monospace"});t.textContent=Math.abs(lo)+'°W';g.appendChild(t)});
+  // Cities
+  [{n:'Monterrey',la:25.67,lo:-100.31},{n:'Reynosa',la:26.08,lo:-98.28},{n:'Los Ramones',la:25.7,lo:-99.63},{n:'Cd. Camargo',la:26.32,lo:-98.83}].forEach(c=>{const[cx,cy]=project(c.la,c.lo);g.appendChild(svgEl('circle',{cx,cy,r:3,fill:'#6B7F96',stroke:'#fff','stroke-width':1}));const t=svgEl('text',{x:cx+7,y:cy+4,'font-size':8.5,fill:'#3D5068','font-family':"'IBM Plex Mono',monospace",'font-weight':600});t.textContent=c.n;g.appendChild(t)});
+  // Pipelines
+  const df=clamp(S.day/365,0,1);
+  D.pipelines.forEach(pipe=>{
+    let path;try{path=JSON.parse(pipe.pathJson)}catch{return}
+    const pts=path.map(([la,lo])=>project(la,lo));
+    const d=pts.map((p,i)=>(i===0?`M${p[0]},${p[1]}`:`L${p[0]},${p[1]}`)).join(' ');
+    const isSel=S.sel===pipe.id,vis=!S.sel||isSel,op=vis?1:.15;
+    const prog=(pipe.km>0?pipe.executed/pipe.km:0)*df;
+    const pg=svgEl('g',{opacity:op,style:'transition:opacity .3s'});
+    // Shadow
+    pg.appendChild(svgEl('path',{d,fill:'none',stroke:pipe.color,'stroke-width':isSel?12:7,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.15}));
+    // Track
+    pg.appendChild(svgEl('path',{d,fill:'none',stroke:'#C1CAD6','stroke-width':4,'stroke-linecap':'round','stroke-linejoin':'round'}));
+    // Executed
+    if(prog>0){pg.appendChild(svgEl('path',{d,fill:'none',stroke:pipe.color,'stroke-width':isSel?5:3.5,'stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':`${prog*1200} 2500`,filter:isSel?'url(#gl)':'none'}))}
+    // Hit area
+    const hit=svgEl('path',{d,fill:'none',stroke:'transparent','stroke-width':24,'stroke-linecap':'round',style:'cursor:pointer'});
+    hit.addEventListener('click',()=>{S.sel=S.sel===pipe.id?null:pipe.id;renderAll()});
+    pg.appendChild(hit);
+    // Terminals
+    [pts[0],pts[pts.length-1]].forEach(([x,y])=>{pg.appendChild(svgEl('circle',{cx:x,cy:y,r:6,fill:'#fff',stroke:pipe.color,'stroke-width':2.5}));pg.appendChild(svgEl('circle',{cx:x,cy:y,r:2.5,fill:pipe.color}))});
+    // Valve markers
+    const valves=D.valves?D.valves.filter(v=>v.pipelineId===pipe.id):[];
+    valves.forEach((v,vi)=>{const t=(vi+1)/(valves.length+1);const si=Math.min(Math.floor(t*(pts.length-1)),pts.length-2);const st=t*(pts.length-1)-si;const vx=lerp(pts[si][0],pts[si+1][0],st),vy=lerp(pts[si][1],pts[si+1][1],st);pg.appendChild(svgEl('rect',{x:vx-3.5,y:vy-3.5,width:7,height:7,fill:'#fff',stroke:pipe.color,'stroke-width':1.5,rx:1.5,transform:`rotate(45,${vx},${vy})`}))});
+    // Label
+    if(isSel){const mid=pts[Math.floor(pts.length/2)];pg.appendChild(svgEl('rect',{x:mid[0]-42,y:mid[1]-30,width:84,height:24,rx:8,fill:'#fff',stroke:pipe.color,'stroke-width':1.5,filter:'url(#gl)'}));const lbl=svgEl('text',{x:mid[0],y:mid[1]-15,'text-anchor':'middle','font-size':10,'font-weight':700,fill:pipe.color,'font-family':"'IBM Plex Mono',monospace"});lbl.textContent=`${pipe.id} — ${fm(pipe.executed/pipe.km*100)}%`;pg.appendChild(lbl)}
+    g.appendChild(pg);
+  });
+}
+
+// ═══ SIDEBAR ═══
+function renderKPIs(){
+  if(!D)return;const s=D.summary;
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi kpi--blue"><div class="kpi__label">Kilómetros totales</div><div class="kpi__val">${fm(s.totalKm)}<span class="kpi__unit">km</span></div><div class="kpi__sub">3 gasoductos activos</div></div>
+    <div class="kpi kpi--green"><div class="kpi__label">Km ejecutados</div><div class="kpi__val">${fm(s.totalExecuted)}<span class="kpi__unit">km</span></div><div class="kpi__sub">${s.progressPct}% de avance</div></div>
+    <div class="kpi kpi--orange"><div class="kpi__label">Válvulas MLV</div><div class="kpi__val">${s.totalValves}<span class="kpi__unit">nodos</span></div><div class="kpi__sub">${s.valvesOk||0} ok · ${s.valvesWarning||0} alerta · ${s.valvesPending||0} pend.</div></div>
+    <div class="kpi kpi--purple"><div class="kpi__label">Actividades</div><div class="kpi__val">${s.totalActivities}<span class="kpi__unit">procesos</span></div><div class="kpi__sub">Programa anual de mtto</div></div>`;
+}
+
+function renderSB(){
+  if(!D)return;const el=document.getElementById('sbC');
+  if(S.tab==='assets'){
+    el.innerHTML=D.pipelines.map((p,idx)=>{
+      const pct=p.km>0?p.executed/p.km*100:0;const on=S.sel===p.id;
+      const segs=D.segments?D.segments.filter(s=>s.pipelineId===p.id):[];
+      const vc=D.valves?D.valves.filter(v=>v.pipelineId===p.id).length:0;
+      return`
+      <div class="pipe ${on?'on':''}" style="${on?`border-color:${p.color}`:''}" onclick="S.sel=S.sel==='${p.id}'?null:'${p.id}';renderAll()">
+        <div class="pipe__top">
+          <div class="pipe__id-row"><span class="pipe__dot" style="background:${p.color}"></span><span class="pipe__id" style="color:${p.color}">${p.id}</span></div>
+          <span class="pipe__badge" style="background:${pct>=100?'var(--ok-bg)':pct>=50?'var(--warn-bg)':pct>0?'var(--crit-bg)':'var(--pending-bg)'};color:${pct>=100?'var(--ok)':pct>=50?'var(--warn)':pct>0?'var(--crit)':'var(--pending)'}">${fm(pct)}%</span>
+        </div>
+        <div class="pipe__name">${p.name}</div>
+        <div class="pipe__route">${p.start} <span class="pipe__arrow">→</span> ${p.end}</div>
+        <div class="pbar">
+          <div class="pbar__head"><span class="pbar__label">Avance real</span><span class="pbar__pct" style="color:${p.color}">${fm(pct)}%</span></div>
+          <div class="pbar__track"><div class="pbar__fill" style="width:${Math.min(pct,100)}%;background:${p.color}"></div></div>
+        </div>
+        <div class="pipe__stats"><span class="pipe__stat"><b>${fm(p.executed)}</b> / ${fm(p.km)} km</span><span class="pipe__stat"><b>${vc}</b> válvulas</span></div>
+        ${on?`<div class="segs"><div class="segs__title">Segmentos del gasoducto</div>${segs.map(s=>`<div class="seg"><span class="seg__dot" style="background:${scRaw(s.progress)}"></span><span class="seg__km">Km ${s.fromKm} — ${s.toKm}</span><span class="seg__pct" style="color:${scRaw(s.progress)}">${s.progress}%</span></div>`).join('')}</div>`:''}
+      </div>`}).join('');
+  } else {
+    el.innerHTML=D.pipelines.map(pipe=>{const vs=D.valves?D.valves.filter(v=>v.pipelineId===pipe.id):[];return`
+      <div class="vgroup"><div class="vgroup__hdr" style="color:${pipe.color}"><span style="width:12px;height:12px;background:${pipe.color};border-radius:4px;display:inline-block"></span> ${pipe.id} — ${pipe.name}<span class="vgroup__count">${vs.length} válvulas</span></div>
+      ${vs.map(v=>`<div class="valve"><span class="valve__code">${v.code}</span><span class="valve__st valve__st--${v.status}">${v.status==='ok'?'✓ OK':v.status==='warning'?'⚠ Alerta':'○ Pendiente'}</span></div>`).join('')}</div>`}).join('');
+  }
+}
+
+document.getElementById('tabA').onclick=()=>{S.tab='assets';document.getElementById('tabA').classList.add('on');document.getElementById('tabV').classList.remove('on');renderSB()};
+document.getElementById('tabV').onclick=()=>{S.tab='valves';document.getElementById('tabV').classList.add('on');document.getElementById('tabA').classList.remove('on');renderSB()};
+
+// ═══ LEGEND ═══
+function renderLeg(){
+  if(!D)return;
+  document.getElementById('legList').innerHTML=D.pipelines.map(p=>`
+    <div class="li ${!S.sel||S.sel===p.id?'':'dim'}" onclick="S.sel=S.sel==='${p.id}'?null:'${p.id}';renderAll()">
+      <span class="li__ln" style="background:${p.color}"></span>
+      <div class="li__info"><span class="li__nm">${p.id}</span><span class="li__km">${fm(p.km)} km</span></div>
+    </div>`).join('');
+}
+
+// ═══ GANTT ═══
+function renderGantt(){
+  if(!D)return;const el=document.getElementById('gantt');
+  const mx=365,months=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const acts=S.sel?D.activities.filter(a=>a.pipelineId===S.sel):D.activities;
+  el.innerHTML=`
+    <div class="g-hdr"><div class="g-lc">Actividad</div><div class="g-bc">${months.map((m,i)=>`<span class="g-month" style="left:${(i*30.4/mx)*100}%">${m}</span>`).join('')}<div class="g-today" style="left:${(S.day/mx)*100}%"></div></div></div>
+    ${acts.map((a,i)=>{const pipe=D.pipelines.find(p=>p.id===a.pipelineId);const tc=TC[a.type]||{l:'',i:'?',c:'#999'};return`
+      <div class="g-row">
+        <div class="g-lc"><div class="g-act-name"><div class="g-act-icon g-act-icon--${a.type}">${tc.i}</div><span class="g-act-text">${a.name}</span></div><div class="g-act-sub">${pipe?pipe.id+' · ':'' }${(a.desc||'').slice(0,40)}</div></div>
+        <div class="g-bc">${[1,2,3,4,5,6,7,8,9,10,11].map(m=>`<div class="g-gridline" style="left:${(m*30.4/mx)*100}%"></div>`).join('')}<div class="g-today-m" style="left:${(S.day/mx)*100}%"></div>
+          <div class="g-bar" style="left:${(a.startDay/mx)*100}%;width:${(a.duration/mx)*100}%;border-color:${tc.c}44"><div class="g-bar__bg" style="background:${tc.c}"></div><div class="g-bar__fill" style="width:${a.progress}%;background:${tc.c}"></div><span class="g-bar__label" style="color:${a.progress>30?'#fff':tc.c}">${a.progress}%</span></div>
+        </div>
+      </div>`}).join('')}`;
+}
+
+// ═══ KANBAN ═══
+function renderKanban(){
+  if(!D)return;const el=document.getElementById('kanban');
+  const cols=[{type:'patrol',...TC.patrol},{type:'clearing',...TC.clearing},{type:'inspection',...TC.inspection}];
+  el.innerHTML=cols.map(col=>{
+    const items=D.activities.filter(a=>a.type===col.type).filter(a=>!S.sel||a.pipelineId===S.sel);
+    return`<div class="k-col"><div class="k-col__hdr" style="border-bottom-color:${col.c}"><div class="k-col__icon" style="background:${col.c}">${col.i}</div><span class="k-col__title">${col.l}</span><span class="k-col__count">${items.length}</span></div>
+      <div class="k-col__body">${items.map(a=>{const pipe=D.pipelines.find(p=>p.id===a.pipelineId);return`
+        <div class="k-card" style="border-left-color:${pipe?pipe.color:'#999'}"><div class="k-card__name">${a.name}</div><div class="k-card__meta"><span>🛢️ ${pipe?pipe.id:''}</span><span>📅 ${a.duration} días</span></div>
+          <div class="pbar"><div class="pbar__head"><span class="pbar__label">Avance</span><span class="pbar__pct" style="color:${col.c}">${a.progress}%</span></div><div class="pbar__track"><div class="pbar__fill" style="width:${a.progress}%;background:${col.c}"></div></div></div>
+        </div>`}).join('')}</div></div>`}).join('');
+}
+
+// ═══ BOTTOM TABS ═══
+document.getElementById('bG').onclick=()=>{S.view='gantt';renderBP()};
+document.getElementById('bK').onclick=()=>{S.view='kanban';renderBP()};
+function renderBP(){
+  document.getElementById('bG').classList.toggle('on',S.view==='gantt');
+  document.getElementById('bK').classList.toggle('on',S.view==='kanban');
+  document.getElementById('gantt').style.display=S.view==='gantt'?'block':'none';
+  document.getElementById('kanban').style.display=S.view==='kanban'?'grid':'none';
+  if(S.view==='gantt')renderGantt();else renderKanban();
+}
+document.getElementById('tlS').addEventListener('input',e=>{S.day=+e.target.value;document.getElementById('tlD').textContent=`Día ${S.day}`;renderMap();renderBP()});
+
+// ═══ RENDER ALL ═══
+function renderAll(){renderMap();renderKPIs();renderSB();renderLeg();renderBP()}
+function updateConn(){
+  const b=document.getElementById('connBadge'),d=document.getElementById('connDot'),t=document.getElementById('connTxt');
+  if(isLive){b.className='hdr__status live';d.style.background='#5FE0A8';t.textContent='EN VIVO'}
+  else{b.className='hdr__status demo';d.style.background='#F5D76E';t.textContent='DEMO'}
+}
+
+// ═══ BOOT ═══
+async function boot(){
+  initMap();D=await fetchData();updateConn();renderAll();
+  document.getElementById('loader').classList.add('off');
+  setInterval(async()=>{try{const f=await fetchData();if(f){D=f;updateConn();renderAll()}}catch(e){}},60000);
+}
+boot();
+</script>
+</body>
+</html>
